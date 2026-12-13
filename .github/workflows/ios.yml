@@ -1,0 +1,69 @@
+name: Build The Guard iPhone
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Extract game
+        run: |
+          mkdir game
+          unzip The_Guard_Mobile_v1.00.zip -d game
+
+      - name: Install dependencies
+        working-directory: game
+        run: npm install
+
+      - name: Create iPhone project
+        working-directory: game
+        run: npm run setup:ios
+
+      - name: Generate app artwork
+        working-directory: game
+        run: npx capacitor-assets generate --ios
+
+      - name: Sync game files
+        working-directory: game
+        run: npx cap sync ios
+
+      - name: Compile iPhone app
+        working-directory: game/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Create unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R game/ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r The-Guard-iPhone-Unsigned.ipa Payload
+
+      - name: Upload iPhone app
+        uses: actions/upload-artifact@v4
+        with:
+          name: The-Guard-iPhone
+          path: The-Guard-iPhone-Unsigned.ipa
+          if-no-files-found: error
